@@ -1,0 +1,17 @@
+Test fixtures in this directory are copied unchanged from the SEAL-C
+regression suite (https://github.com/hackerfactor/SEAL-C, regression/),
+Copyright (c) 2024 Hacker Factor, Dr. Neal Krawetz, MIT License.
+
+  test-unsigned.jpg         small JPEG image
+  test-unsigned-LF.txt      text file with LF line endings
+  test-unsigned-CRLF.txt    text file with CRLF line endings
+  test-unsigned.zip         zip archive
+  test-unsigned-empty.zip   empty zip archive (22-byte EOCD only)
+  test-unsigned-zip64.zip   zip64 archive
+
+Generated for this project with SEAL-C (commit fdcdec8, 2026-09-13):
+
+  attack-null-range.txt     A SEAL record signed over the empty range b="F~F",
+                            pasted onto unrelated text. SEAL-C reports it as
+                            "valid" (exit code 0); SEAL-rs rejects it.
+  attack-null-range.dns     The matching public key (DNS TXT value).
