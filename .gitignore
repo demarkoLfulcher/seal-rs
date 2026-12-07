@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.db
+*.db-shm
+*.db-wal
+*.pem
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
