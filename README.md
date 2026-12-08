@@ -22,13 +22,20 @@ which is shown once, so copy it. After that, sign in with an API key. Create
 and delete keys on the **API keys** tab.
 
 `npm run dev` also starts `sealserver` on 127.0.0.1:8080 for you, so you need one window
-only. Create keys, switch between them, change the signing domain and revoke keys on the
+only. Create keys (**+ New key**), switch between them and revoke keys on the
 **Revoke / Keys** tab. Each change restarts the server automatically.
 
-- Signing keys, settings and API keys are stored in the SQLite database
-  `../seal-rs/keys/seal.db` (tables `keys`, `settings`, `api_keys`; schema in `seal-db.js`). Private keys are stored
-  unencrypted in it, so keep that file private and back it up. When the server starts, the
-  active private key is written to `keys/run/` and deleted as soon as sealserver has loaded it.
+- Signing keys and API keys are stored in the SQLite database
+  `../seal-rs/keys/seal.db` (tables `keys`, `api_keys`; schema in `seal-db.js`). Private keys
+  are stored unencrypted in it unless you give them a password, so keep that file private and
+  back it up. When the server starts, the active private key is written to `keys/run/` and
+  deleted as soon as sealserver has loaded it.
+- Server settings (domain, active key, online DNS, digest, signature format, concurrency,
+  workers, upload limit, DNS override) are in the JSON file `../seal-rs/keys/server-settings.json`.
+  Change them under **☰ → Settings** at the top right of the website (the same menu has
+  **Sign out**). The website writes the file when you click Save, and you can edit it by hand: changes apply the
+  next time the server restarts (any key action, Save, or `npm run dev`). Delete it to go back
+  to the defaults (then pick your signing key again with **Use** on the Keys tab). Settings from an older `settings` table in seal.db are moved into it once.
 - On first start, older files are imported into the database and moved to `keys/imported/`:
   `server.json`, `<name>-private.pem` / `<name>-public.dns`, and a key made with
   `sealtool` as `seal-rs/seal-private.pem` (named "default").
@@ -39,6 +46,22 @@ only. Create keys, switch between them, change the signing domain and revoke key
   the `api_keys` table (for example with DB Browser for SQLite) and reload the page.
 - Scripts can sign through the website with an `X-Api-Key: seal_…` header, for example
   `curl -H "X-Api-Key: seal_…" --data-binary @photo.jpg "http://localhost:5173/api/sign?name=photo.jpg" -o photo-seal.jpg`.
+- Every sealserver / sealtool option is available on the website:
+  - **Sign tab:** Info (`info=`), Comment (`comment=`), Copyright, User ID (`id=`), "leave room for
+    more signatures" (`append`), "include the public key" (`inline`).
+  - **Keys tab → Create a key → Advanced:** key version (`--kv`), key ID (`--uid`), key password
+    (the key is stored encrypted; it starts locked after each restart of `npm run dev`: **Unlock** it with its password ("Allow signing") on the Keys or Sign tab; **Lock** ("Disallow signing") turns signing off again).
+  - **Keys tab → Server settings:** online mode (real DNS lookups; your unpublished keys are still
+    accepted as a fallback), digest algorithm (`-A`), signature format (`--sf`), concurrent mode and
+    workers (`--concurrent`, `-w`), upload limit (`--max-upload-mb`), allow pasted DNS records
+    (`--no-dns-override` when off).
+  - **Verify results → Technical details:** digest, double digest, signed and record byte ranges.
+  - Left out on purpose: weak keys (`--deprecated`; sealserver refuses to sign with them anyway)
+    and listening on the network (`-b`, `--allow-remote-hosts`).
+- `sealtool` can sign through the website too (remote signing: only the file's digest is
+  sent, the private key never leaves the server):
+  `sealtool -S -u http://localhost:5173/api/remote-sign -a YOUR-API-KEY -d example.com --info "AI-generated; model=…" image.jpg`
+  Use the same `-d` domain as the website, and `-K rsa` if the active signing key is RSA.
 - Browser sign-ins last 12 hours, and everyone is signed out when `npm run dev` restarts.
 - sealserver itself is started with a random internal API key that only the dev helper
   knows; the helper adds it to requests that carry a valid key from the database.
@@ -69,7 +92,7 @@ only. Create keys, switch between them, change the signing domain and revoke key
 ```
 vite.config.js            # dev/preview server; proxies /api to sealserver
 seal-dev-server.js        # dev only: starts sealserver, accounts, key create/switch/revoke
-seal-db.js                # SQLite storage for signing keys, settings and API keys
+seal-db.js                # SQLite storage for signing keys and API keys, plus server-settings.json
 src/
   api.js                  # all calls to sealserver
   App.jsx                 # Login, then Dashboard

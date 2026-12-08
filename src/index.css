@@ -121,16 +121,29 @@ body {
   padding: 1.5rem 1rem 3rem;
 }
 
+/* Dark grey header bar across the full width of the page */
+.topbar-bar {
+  background: #1f2937;
+  color: #f9fafb;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
 .topbar {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1.5rem;
 }
 
 .brand {
   font-weight: 700;
   font-size: 1.25rem;
+}
+
+.topbar-bar .muted {
+  color: #d1d5db;
 }
 
 .topbar-right {
@@ -445,7 +458,7 @@ code.block {
 .file-picker {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.4rem;
   align-self: flex-start;
 }
 
@@ -510,4 +523,315 @@ code.block {
 
 .key-table td .badge {
   margin-left: 0.4rem;
+}
+
+details.tech {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+details.tech summary {
+  cursor: pointer;
+  color: #4b5563;
+}
+
+/* Settings dialog */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4vh 1rem;
+  overflow-y: auto;
+  z-index: 50;
+}
+
+.modal {
+  width: 100%;
+  max-width: 520px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 1.5rem 1.75rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #6b7280;
+  cursor: pointer;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+}
+
+.modal-close:hover {
+  background: #f3f4f6;
+  color: #111827;
+}
+
+.modal-foot {
+  margin-top: 1rem;
+}
+
+.modal-foot .path {
+  word-break: break-all;
+}
+
+/* Three-line menu in the top bar */
+.menu {
+  position: relative;
+}
+
+.menu-button {
+  width: 40px;
+  height: 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  background: #e5e7eb;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  background: #d1d5db;
+}
+
+.menu-button span {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: #111827;
+  border-radius: 1px;
+}
+
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 170px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  padding: 0.3rem;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-list button {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.95rem;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #111827;
+}
+
+.menu-list button:hover {
+  background: #f3f4f6;
+}
+
+
+/* ‹ Prev / Next › under the keys table */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+/* "Signing keys" heading with the + New key button */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.section-head h3 {
+  margin: 0;
+}
+
+
+/* Hover hint on a button: <button className="has-tip" data-tip="Allow signing"> */
+.has-tip {
+  position: relative;
+}
+
+.has-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  background: #111827;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 30;
+}
+
+.has-tip:hover::after,
+.has-tip:focus-visible::after {
+  opacity: 1;
+}
+
+/* Signing key on the Sign tab: looks like a field, but is just text */
+.readonly-field {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+  color: #111827;
+  font-size: 1rem;
+}
+
+/* Text toggles ("Advanced…", "Verify against a specific public key", "Technical details")
+   look like blocky buttons instead of plain blue text. */
+.stack details summary,
+details.tech summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  list-style: none;
+  padding: 0.5rem 0.85rem;
+  background: #e5e7eb;
+  color: #111827;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  user-select: none;
+}
+
+.stack details summary::-webkit-details-marker,
+details.tech summary::-webkit-details-marker {
+  display: none;
+}
+
+.stack details summary::before,
+details.tech summary::before {
+  content: "▸";
+  display: inline-block;
+  font-size: 0.8rem;
+  transition: transform 0.12s;
+}
+
+.stack details[open] > summary::before,
+details.tech[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.stack details summary:hover,
+details.tech summary:hover {
+  background: #d1d5db;
+}
+
+.stack details[open] > summary,
+details.tech[open] > summary {
+  margin-bottom: 0.6rem;
+}
+
+/* Menu button on the dark header bar */
+.topbar-bar .menu-button {
+  background: #374151;
+}
+
+.topbar-bar .menu-button:hover,
+.topbar-bar .menu-button[aria-expanded="true"] {
+  background: #4b5563;
+}
+
+.topbar-bar .menu-button span {
+  background: #f9fafb;
+}
+
+/* Login card in the same dark grey as the header bar */
+.login-card {
+  background: #1f2937;
+  color: #f9fafb;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.25);
+}
+
+.login-brand {
+  color: #f9fafb;
+}
+
+.login-card .muted {
+  color: #d1d5db;
+}
+
+.login-card .error {
+  color: #fca5a5;
+}
+
+.login-card input {
+  background: #111827;
+  color: #f9fafb;
+  border-color: #4b5563;
+}
+
+.login-card input::placeholder {
+  color: #9ca3af;
+}
+
+.login-card input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.3);
+}
+
+.login-card code {
+  background: #111827;
+  color: #f9fafb;
+}
+
+.modal-small {
+  max-width: 420px;
+}
+
+/* Square corners on everything you can type in or click */
+button,
+.btn,
+a.btn,
+input,
+select,
+textarea,
+.readonly-field,
+.menu-button,
+.menu-list button,
+.modal-close,
+.stack details summary,
+details.tech summary {
+  border-radius: 0 !important;
 }

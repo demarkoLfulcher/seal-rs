@@ -73,6 +73,7 @@ export async function signFile(file, apiKey, opts = {}) {
     if (v) q.set(k, v);
   }
   if (opts.append) q.set("append", "1");
+  if (opts.inline) q.set("inline", "1");
   const headers = { "Content-Type": "application/octet-stream" };
   if (apiKey) headers["X-Api-Key"] = apiKey;
   const res = await fetch(`/api/sign?${q}`, { method: "POST", headers, body: file });
@@ -123,6 +124,28 @@ export const useKey = (apiKey, k) => admin("POST", "/admin/keys/use", apiKey, k)
 export const revokeKey = (apiKey, k) => admin("POST", "/admin/keys/revoke", apiKey, k);
 export const unrevokeKey = (apiKey, k) => admin("POST", "/admin/keys/unrevoke", apiKey, k);
 export const restartServer = (apiKey) => admin("POST", "/admin/restart", apiKey);
+export const unlockKey = (apiKey, k) => admin("POST", "/admin/keys/unlock", apiKey, k);
+export const lockKey = (apiKey, k) => admin("POST", "/admin/keys/lock", apiKey, k);
+export const saveSettings = (apiKey, s) => admin("POST", "/admin/settings", apiKey, s);
+
+/**
+ * Verify, and in online mode fall back to the website's own keys: they are only
+ * found in DNS once published, so a "not validated" result is retried against each
+ * of them (as a pasted DNS record) before it is shown.
+ */
+export async function verifyWithFallback(file, opts, status) {
+  const report = await verifyFile(file, opts);
+  // 0x04 = no public key found, 0x08 = inline key not confirmed by DNS.
+  if (status.offline || !status.dns_override || (opts.dnsTxt && opts.dnsTxt.trim()) || !(report.return_code & 0x0c))
+    return report;
+  const keys = await getKeys().catch(() => null);
+  for (const k of keys?.keys || []) {
+    const r = await verifyFile(file, { ...opts, dnsTxt: k.dns }).catch(() => null);
+    // Only accept the key that actually made the signature (not invalid, not unproven).
+    if (r && !(r.return_code & 0x0d)) return { ...r, ownKey: k.name };
+  }
+  return report;
+}
 
 // ---- API-key sign-in (dev helper only; keys are stored in SQLite) ----
 

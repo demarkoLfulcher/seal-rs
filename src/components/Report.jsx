@@ -43,7 +43,8 @@ function Record({ r }) {
         />
         <Fact label={`${pre}Signed on`} value={r.signed_on} />
         <Fact label="Copyright" value={r.copyright} />
-        <Fact label="Comment" value={r.info || r.comment} />
+        <Fact label="Info" value={r.info} />
+        <Fact label="Comment" value={r.comment} />
         <Fact label="Covers" value={r.span} />
         <Fact label="Inside" value={r.embedded_in} />
         <Fact
@@ -52,6 +53,21 @@ function Record({ r }) {
         />
         <Fact label="Key source" value={r.key_source} />
       </dl>
+      <details className="tech">
+        <summary>Technical details</summary>
+        <dl className="facts">
+          <Fact label="Digest" value={r.digest_algorithm && r.digest ? `${r.digest_algorithm} ${r.digest}` : null} mono />
+          <Fact label="Double digest" value={r.double_digest} mono />
+          <Fact
+            label="Signed bytes"
+            value={(r.signed_bytes || []).map(([a, b]) => `${a}–${b}`).join(", ") || null}
+            mono
+          />
+          <Fact label="Signature bytes" value={r.signature_bytes ? r.signature_bytes.join("–") : null} mono />
+          <Fact label="Record bytes" value={r.record_bytes ? r.record_bytes.join("–") : null} mono />
+          <Fact label="Finalizes file" value={r.finalizes === undefined ? null : r.finalizes ? "yes" : "no"} />
+        </dl>
+      </details>
       <Notes errors={r.errors} warnings={r.warnings} />
     </div>
   );
@@ -86,7 +102,15 @@ export default function Report({ report, title }) {
       {report.records.map((r) => (
         <Record key={r.number} r={r} />
       ))}
-      <Notes infos={report.messages} warnings={report.warnings} />
+      <Notes
+        infos={[
+          ...(report.ownKey
+            ? [`Checked against your own key "${report.ownKey}" because it isn't published in DNS yet.`]
+            : []),
+          ...(report.messages || []),
+        ]}
+        warnings={report.warnings}
+      />
     </div>
   );
 }

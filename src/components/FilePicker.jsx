@@ -19,10 +19,11 @@ export default function FilePicker({ id, files, onChange, multiple = true }) {
           e.target.value = ""; // allow picking the same file again
         }}
       />
-      <button type="button" className="btn btn-secondary btn-small" onClick={() => input.current.click()}>
+      {/* No classes: the browser's own default button look, like a plain file input. */}
+      <button type="button" onClick={() => input.current.click()}>
         Browse…
       </button>
-      <span className="muted file-names">{names || "No file chosen"}</span>
+      <span className="file-names">{names || "No file chosen"}</span>
     </div>
   );
 }

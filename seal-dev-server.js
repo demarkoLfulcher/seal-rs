@@ -3,8 +3,9 @@
 // the sealtool and sealserver programs, the same way you would on the command line.
 //
 // Only active under `npm run dev`. Set SEAL_MANAGE=0 to turn it off and run
-// sealserver yourself. Keys, settings and accounts are stored in the SQLite
-// database ../seal-rs/keys/seal.db (see seal-db.js).
+// sealserver yourself. Keys and API keys are stored in the SQLite database
+// ../seal-rs/keys/seal.db, server settings in ../seal-rs/keys/server-settings.json
+// (see seal-db.js).
 
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -15,6 +16,9 @@ import { openDb, dnsRecord } from "./seal-db.js";
 const EXE = process.platform === "win32" ? ".exe" : "";
 const KEY_TYPES = ["ec", "P-384", "P-521", "rsa", "rsa-3072", "rsa-4096", "rsa-8192", "rsa-16384"];
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+const DIGESTS = ["sha224", "sha256", "sha384", "sha512"];
+const SF_RE = /^(date\d?:)?(HEX|hex|base64)$/;
+const KV_RE = /^[A-Za-z0-9._-]{1,20}$/;
 const DOMAIN_RE = /^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 
 export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
@@ -23,6 +27,7 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
   const sealtool = path.join(binDir, "sealtool" + EXE);
   const keysDir = path.join(sealRs, "keys");
   const dbFile = path.join(keysDir, "seal.db");
+  const settingsFile = path.join(keysDir, "server-settings.json");
   // sealserver reads its key and trusted public keys from files when it starts.
   // They are written from the database just before, and the private key file is
   // deleted again as soon as the server is up.
@@ -42,6 +47,10 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
   let log = [];
   let lastError = "";
   let db = null;
+  // Passwords of unlocked, password-protected keys. Kept in memory only: after
+  // `npm run dev` restarts, such a key has to be unlocked again on the Keys tab.
+  const unlocked = new Map();
+  const isEncrypted = (k) => /ENCRYPTED/.test(k.private_pem);
 
   const note = (line) => {
     log.push(line);
@@ -49,7 +58,7 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
   };
 
   function openDatabase() {
-    db = openDb(dbFile);
+    db = openDb(dbFile, settingsFile);
     if (db.getSetting("domain") === null) db.setSetting("domain", "example.com");
     importOldFiles();
   }
@@ -107,20 +116,47 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
     fs.writeFileSync(trustFile, keys.map(dnsRecord).join("\n") + "\n");
     const active = db.getSetting("active");
     const k = active && db.getKey(active);
-    if (k) fs.writeFileSync(activePem, k.private_pem, { mode: 0o600 });
-    return { signing: !!k, trusted: keys.length > 0 };
+    // A password-protected key that hasn't been unlocked: start verify-only.
+    const usable = k && (!isEncrypted(k) || unlocked.has(k.name));
+    if (usable) fs.writeFileSync(activePem, k.private_pem, { mode: 0o600 });
+    return { signing: !!usable, trusted: keys.length > 0, password: usable && isEncrypted(k) ? unlocked.get(k.name) : "" };
   }
 
   function removePrivateKeyFile() {
     fs.rmSync(activePem, { force: true });
   }
 
+  /** kv= and uid= of a key, read from its DNS record (sealtool writes them there). */
+  function keyFields(k) {
+    const get = (name) => (new RegExp(`(?:^|\\s)${name}=("?)([^"\\s]+)\\1`).exec(k.public_dns) || [])[2] || null;
+    return { kv: get("kv") || "1", uid: get("uid") };
+  }
+
+  let startPassword = "";
+
   function args() {
     const a = ["-b", bind];
     const f = writeRuntimeFiles();
-    if (f.signing) a.push("-k", activePem, "-d", db.getSetting("domain"));
-    if (f.trusted) a.push("-D", trustFile);
+    startPassword = f.password || "";
+    if (f.signing) {
+      const k = db.getKey(db.getSetting("active"));
+      const { kv, uid } = keyFields(k);
+      a.push("-k", activePem, "-d", db.getSetting("domain"), "--kv", kv);
+      if (uid) a.push("--uid", uid);
+      a.push("-A", db.getSetting("digest", "sha256"), "--sf", db.getSetting("sf", "date:HEX"));
+    }
+    if (db.getSetting("online") === "1") {
+      // Online: real DNS lookups for every domain. Your own keys are only found if
+      // they are published in DNS; the website falls back to them when they are not.
+    } else if (f.trusted) a.push("-D", trustFile);
     else a.push("--no-net");
+    if (db.getSetting("concurrent") === "1") {
+      a.push("--concurrent");
+      const w = db.getSetting("workers");
+      if (w) a.push("-w", w);
+    }
+    a.push("--max-upload-mb", db.getSetting("max_upload_mb", "64"));
+    if (db.getSetting("dns_override", "1") === "0") a.push("--no-dns-override");
     a.push("--apikey", internalKey);
     return a;
   }
@@ -148,7 +184,7 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
     lastError = "";
     const proc = spawn(sealserver, args(), {
       cwd: sealRs,
-      env: { ...process.env, SEAL_PASSWORD: "" },
+      env: { ...process.env, SEAL_PASSWORD: startPassword },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -191,12 +227,12 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
     return start();
   }
 
-  function run(file, argv) {
+  function run(file, argv, password = "") {
     return new Promise((resolve, reject) => {
       execFile(
         file,
         argv,
-        { cwd: sealRs, env: { ...process.env, SEAL_PASSWORD: "" }, timeout: 30 * 60 * 1000 /* big RSA keys can take minutes */, windowsHide: true },
+        { cwd: sealRs, env: { ...process.env, SEAL_PASSWORD: password }, timeout: 30 * 60 * 1000 /* big RSA keys can take minutes */, windowsHide: true },
         (err, stdout, stderr) => (err ? reject(new Error((stderr || stdout || err.message).trim())) : resolve(stdout))
       );
     });
@@ -208,14 +244,29 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
       running: !!child,
       error: lastError,
       database: dbFile,
+      settings_file: settingsFile,
+      settings_problem: db.settingsProblem(),
       domain: db.getSetting("domain"),
       active: db.getSetting("active"),
+      online: db.getSetting("online") === "1",
+      concurrent: db.getSetting("concurrent") === "1",
+      workers: db.getSetting("workers", ""),
+      max_upload_mb: db.getSetting("max_upload_mb", "64"),
+      dns_override: db.getSetting("dns_override", "1") !== "0",
+      locked: (() => {
+        const k = db.getSetting("active") && db.getKey(db.getSetting("active"));
+        return !!k && isEncrypted(k) && !unlocked.has(k.name);
+      })(),
+      digest: db.getSetting("digest", "sha256"),
+      sf: db.getSetting("sf", "date:HEX"),
       keys: db.listKeys().map((k) => ({
         name: k.name,
         type: k.type,
         created: k.created,
         created_by: k.created_by,
         dns: dnsRecord(k),
+        ...keyFields(k),
+        encrypted: !!k.encrypted,
         revoked: k.revoked,
       })),
     };
@@ -320,7 +371,13 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
 
   // ---- HTTP handlers ----
 
-  async function createKey({ name, type, domain }, me) {
+  async function createKey({ name, type, domain, kv, uid, password }, me) {
+    password = typeof password === "string" ? password : "";
+    if (password && password.length < 8) throw new Error("Use a key password of at least 8 characters, or none.");
+    kv = String(kv || "").trim();
+    uid = String(uid || "").trim();
+    if (kv && !KV_RE.test(kv)) throw new Error("Key version: letters, numbers, . _ - only (up to 20).");
+    if (uid && !KV_RE.test(uid)) throw new Error("Key ID: letters, numbers, . _ - only (up to 20).");
     if (!NAME_RE.test(name || "")) throw new Error("Use a name of letters, numbers, - or _ (up to 40).");
     if (db.getKey(name)) throw new Error(`A key named "${name}" already exists.`);
     if (!KEY_TYPES.includes(type)) throw new Error("Unknown key type.");
@@ -330,7 +387,11 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
     try {
       const pem = path.join(tmp, "private.pem");
       const dns = path.join(tmp, "public.dns");
-      await run(sealtool, ["-g", "-K", type, "-k", pem, "-D", dns]);
+      const extra = [];
+      if (kv) extra.push("--kv", kv);
+      if (uid) extra.push("--uid", uid);
+      await run(sealtool, ["-g", "-K", type, "-k", pem, "-D", dns, ...extra], password);
+      if (password) unlocked.set(name, password);
       db.transaction(() => {
         db.addKey({
           name,
@@ -402,7 +463,98 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
     });
   }
 
+  // ---- Remote signing (sealtool -S -u http://localhost:5173/api/remote-sign -a KEY) ----
+
+  function readBody(req, max = 64 * 1024) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on("data", (c) => {
+        size += c.length;
+        if (size > max) {
+          reject(new Error("request too large"));
+          req.destroy();
+        } else chunks.push(c);
+      });
+      req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      req.on("error", reject);
+    });
+  }
+
+  async function remoteSign(req, res, send) {
+    const form = new URLSearchParams(await readBody(req));
+    // Accept the key from the form (sealtool), the X-Api-Key header, or a browser session.
+    const presented = form.get("apikey");
+    const who = presented ? lookupApiKey(presented) : caller(req);
+    if (!who) {
+      await delay(700);
+      return send(401, { error: "missing or invalid API key" });
+    }
+    form.set("apikey", internalKey);
+    const upstream = await fetch(`http://${bind}/api/remote-sign`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+    res.statusCode = upstream.status;
+    res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json");
+    res.end(Buffer.from(await upstream.arrayBuffer()));
+  }
+
+  async function unlockKey({ name, password }) {
+    const k = db.getKey(name);
+    if (!k) throw new Error("No such key.");
+    if (!isEncrypted(k)) throw new Error("This key has no password.");
+    // Check the password locally first (Node's OpenSSL reads the same PKCS#8 format).
+    try {
+      crypto.createPrivateKey({ key: k.private_pem, format: "pem", passphrase: String(password || "") });
+    } catch (e) {
+      if (/bad decrypt|BAD_DECRYPT|passphrase/i.test(`${e.code} ${e.message}`)) {
+        await delay(500);
+        throw new Error("Wrong password for this key.");
+      }
+      // anything else (an algorithm Node can't read): let sealserver decide below
+    }
+    unlocked.set(name, String(password || ""));
+    if (db.getSetting("active") !== name) return; // checked when the key is used
+    const up = await restart();
+    if (!up || lastError) {
+      unlocked.delete(name);
+      await restart(); // back to verify-only
+      throw new Error("Wrong password for this key.");
+    }
+  }
+
+  async function lockKey({ name }) {
+    unlocked.delete(name);
+    if (db.getSetting("active") === name) await restart();
+  }
+
+  async function saveSettings({ domain, online, digest, sf, concurrent, workers, max_upload_mb, dns_override }) {
+    if (domain !== undefined && !DOMAIN_RE.test(domain)) throw new Error("That does not look like a domain name.");
+    if (digest !== undefined && !DIGESTS.includes(digest)) throw new Error("Unknown digest algorithm.");
+    if (workers !== undefined && workers !== "" && !(Number.isInteger(+workers) && +workers >= 1 && +workers <= 64))
+      throw new Error("Workers must be a number from 1 to 64, or blank for automatic.");
+    if (max_upload_mb !== undefined && !(Number.isInteger(+max_upload_mb) && +max_upload_mb >= 1 && +max_upload_mb <= 4096))
+      throw new Error("Upload limit must be a number of MB from 1 to 4096.");
+    if (sf !== undefined && !SF_RE.test(sf)) throw new Error("Signature format must look like date:HEX, date3:base64, hex ...");
+    db.transaction(() => {
+      if (domain !== undefined) db.setSetting("domain", domain);
+      if (online !== undefined) db.setSetting("online", online ? "1" : "0");
+      if (digest !== undefined) db.setSetting("digest", digest);
+      if (sf !== undefined) db.setSetting("sf", sf);
+      if (concurrent !== undefined) db.setSetting("concurrent", concurrent ? "1" : "0");
+      if (workers !== undefined) db.setSetting("workers", String(workers));
+      if (max_upload_mb !== undefined) db.setSetting("max_upload_mb", String(+max_upload_mb));
+      if (dns_override !== undefined) db.setSetting("dns_override", dns_override ? "1" : "0");
+    });
+    await restart();
+  }
+
   const ROUTES = {
+    "POST /admin/settings": saveSettings,
+    "POST /admin/keys/unlock": unlockKey,
+    "POST /admin/keys/lock": lockKey,
     "POST /admin/keys": createKey,
     "POST /admin/keys/use": useKey,
     "POST /admin/keys/revoke": revokeKey,
@@ -436,6 +588,16 @@ export default function sealDevServer({ sealRs, bind = "127.0.0.1:8080" }) {
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(body));
         };
+        if (req.method === "POST" && url === "/api/remote-sign") {
+          // sealtool -S sends its API key in the form body (apikey=...), not as a
+          // header, so check it against the database here and forward the request
+          // to sealserver with the internal key in its place.
+          try {
+            return await remoteSign(req, res, send);
+          } catch (e) {
+            return send(502, { error: e.message });
+          }
+        }
         if (url.startsWith("/api/")) {
           // Everything but the status check needs a valid API key (session or header).
           if (url === "/api/status") {

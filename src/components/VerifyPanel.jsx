@@ -1,6 +1,6 @@
 import FilePicker from "./FilePicker.jsx";
 import { useState } from "react";
-import { verifyFile } from "../api.js";
+import { verifyWithFallback } from "../api.js";
 import Report from "./Report.jsx";
 
 export default function VerifyPanel({ status }) {
@@ -16,7 +16,7 @@ export default function VerifyPanel({ status }) {
     const out = await Promise.all(
       files.map(async (f) => {
         try {
-          return { name: f.name, report: await verifyFile(f, { dnsTxt }) };
+          return { name: f.name, report: await verifyWithFallback(f, { dnsTxt }, status) };
         } catch (err) {
           return { name: f.name, error: err.message };
         }
